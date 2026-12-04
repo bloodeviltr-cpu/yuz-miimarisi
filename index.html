@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Yüz Mimarisi & Voxel Test Stüdyosu</title>
+  <script>
+    // =========================================================================
+    // ORTAK VERİTABANI AYARI (Google Apps Script Web App URL)
+    // Google E-Tablolar'dan aldığın ".../exec" linkini tırnak içine yapıştır!
+    // Boş bırakırsan sadece bu cihazda (tarayıcı hafızasında) kaydeder.
+    // =========================================================================
+    window.API_URL = "";
+  </script>
+  <style>
+    :root {
+      --bg: #070b12;
+      --panel: #0d1422;
+      --card: #121c2e;
+      --card-hi: #18253d;
+      --border: #223250;
+      --text: #e6eefc;
+      --muted: #8aa0c4;
+      --xcol: #f43f5e;
+      --ycol: #10b981;
+      --zcol: #38bdf8;
+      --accent: #f59e0b;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .app {
+      display: flex; flex-direction: column; height: 100dvh; width: 100%;
+    }
+    @media (min-width: 900px) {
+      .app { flex-direction: row; }
+    }
+    /* Viewport */
+    .stage-wrap {
+      position: relative; flex: 1 1 50%; min-height: 44dvh;
+      background: radial-gradient(circle at 50% 45%, #111c33 0%, #070b12 72%);
+      overflow: hidden; border-bottom: 1px solid var(--border);
+    }
+    @media (min-width: 900px) {
+      .stage-wrap { flex: 1 1 58%; height: 100%; border-bottom: none; border-right: 1px solid var(--border); }
+    }
+    canvas#cubeCanvas {
+      width: 100%; height: 100%; display: block; touch-action: none; cursor: grab;
+    }
+    canvas#cubeCanvas:active { cursor: grabbing; }
+
+    /* Top HUD */
+    .hud-top {
+      position: absolute; top: 10px; left: 10px; right: 10px;
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between;
+      pointer-events: none;
+    }
+    .hud-top > * { pointer-events: auto; }
+    .brand-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      background: rgba(13, 20, 34, 0.86); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 5px 11px; font-size: 12px; font-weight: 700;
+    }
+    .dot-live {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--zcol);
+      box-shadow: 0 0 8px var(--zcol);
+    }
+    .dot-live.cloud { background: var(--ycol); box-shadow: 0 0 8px var(--ycol); }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .chip {
+      background: rgba(13, 20, 34, 0.85); backdrop-filter: blur(6px);
+      border: 1px solid var(--border); color: var(--muted);
+      border-radius: 9px; padding: 5px 9px; font-size: 11px; font-weight: 600;
+      cursor: pointer; transition: 0.15s;
+    }
+    .chip:hover { color: var(--text); border-color: #395484; }
+    .chip.active {
+      background: rgba(56, 189, 248, 0.16); color: #e0f2fe; border-color: var(--zcol);
+    }
+    .chip.amber.active {
+      background: rgba(245, 158, 11, 0.18); color: #fef3c7; border-color: var(--accent);
+    }
+
+    /* Bottom HUD */
+    .hud-bottom {
+      position: absolute; bottom: 10px; left: 10px; right: 10px;
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between;
+      pointer-events: none;
+    }
+    .hud-bottom > * { pointer-events: auto; }
+    .hud-badge {
+      background: rgba(13, 20, 34, 0.85); backdrop-filter: blur(6px);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 5px 9px; font-size: 11px; color: var(--muted);
+    }
+    .hud-badge strong { color: var(--accent); }
+
+    /* Side Panel */
+    .panel {
+      flex: 1 1 50%; display: flex; flex-direction: column;
+      background: var(--panel); overflow: hidden; min-height: 0;
+    }
+    @media (min-width: 900px) {
+      .panel { flex: 0 0 430px; max-width: 460px; height: 100%; }
+    }
+    .panel.collapsed { display: none; }
+
+    /* Summary Strip */
+    .summary-strip {
+      padding: 10px 14px; border-bottom: 1px solid var(--border);
+      background: linear-gradient(90deg, rgba(244,63,94,0.08), rgba(16,185,129,0.08), rgba(56,189,248,0.08));
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .summary-title { font-size: 13px; font-weight: 700; color: var(--text); }
+    .summary-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .voxel-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; font-weight: 700; color: #fde68a;
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 8px; padding: 4px 8px; white-space: nowrap;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border); background: #0a101b;
+    }
+    .tab-btn {
+      background: none; border: none; color: var(--muted);
+      padding: 10px 6px; font-size: 12px; font-weight: 700; cursor: pointer;
+      border-bottom: 2px solid transparent; transition: 0.15s;
+    }
+    .tab-btn.active {
+      color: #e0f2fe; border-bottom-color: var(--zcol); background: rgba(56,189,248,0.07);
+    }
+
+    /* Tab Content */
+    .tab-body {
+      flex: 1; overflow-y: auto; padding: 12px 14px 28px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .section-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px; margin-bottom: 12px;
+    }
+    .section-head {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 10px;
+    }
+    .axis-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+
+    /* Quiz */
+    .q-item { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(34,50,80,0.6); }
+    .q-item:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+    .q-text { font-size: 12.5px; font-weight: 600; margin-bottom: 4px; line-height: 1.35; }
+    .q-poles {
+      display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted);
+      margin-bottom: 6px; gap: 8px;
+    }
+    .q-scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+    .q-opt {
+      background: #0c1322; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 8px; padding: 7px 2px; font-size: 11.5px; font-weight: 700;
+      cursor: pointer; transition: 0.12s;
+    }
+    .q-opt.active { color: #fff; border-color: var(--zcol); background: rgba(56,189,248,0.22); }
+    .q-opt.active.y-mode { border-color: var(--ycol); background: rgba(16,185,129,0.22); }
+    .q-opt.active.x-mode { border-color: var(--xcol); background: rgba(244,63,94,0.22); }
+
+    /* Inputs & Buttons */
+    .row { display: flex; gap: 8px; align-items: center; }
+    .input {
+      flex: 1; background: #0a101b; border: 1px solid var(--border); color: var(--text);
+      border-radius: 9px; padding: 9px 11px; font-size: 13px; outline: none;
+    }
+    .input:focus { border-color: var(--zcol); }
+    .color-pick {
+      width: 38px; height: 38px; padding: 2px; border-radius: 9px;
+      border: 1px solid var(--border); background: #0a101b; cursor: pointer;
+    }
+    .btn {
+      border: none; border-radius: 9px; padding: 9px 13px; font-size: 12.5px; font-weight: 700;
+      cursor: pointer; transition: 0.15s; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff; }
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-primary:disabled { opacity: 0.5; cursor: wait; }
+    .btn-ghost { background: #0c1322; border: 1px solid var(--border); color: var(--text); }
+    .btn-ghost:hover { border-color: #466499; }
+    .btn-danger { background: rgba(244,63,94,0.14); border: 1px solid rgba(244,63,94,0.4); color: #fda4af; padding: 5px 8px; font-size: 11px; }
+
+    /* Sliders & Voxel buttons */
+    .slider-block { margin-bottom: 12px; }
+    .slider-top { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 5px; }
+    input[type="range"] { width: 100%; accent-color: var(--zcol); cursor: pointer; }
+    .voxel-picks { display: flex; gap: 4px; margin-top: 6px; }
+    .vp-btn {
+      flex: 1; background: #0a101b; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 7px; padding: 5px 0; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .vp-btn.active { border-color: var(--accent); color: #fde68a; background: rgba(245,158,11,0.15); }
+
+    /* Pin list */
+    .pin-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 10px; border-radius: 10px; background: #0c1322;
+      border: 1px solid var(--border); margin-bottom: 7px; cursor: pointer; transition: 0.14s;
+    }
+    .pin-item:hover { border-color: #425e91; }
+    .pin-item.selected { border-color: var(--zcol); background: rgba(56,189,248,0.1); }
+    .pin-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+    .pin-name { font-size: 13px; font-weight: 700; }
+    .pin-meta { font-size: 10.5px; color: var(--muted); font-family: ui-monospace, monospace; margin-top: 2px; }
+
+    .select {
+      width: 100%; background: #0a101b; border: 1px solid var(--border); color: var(--text);
+      border-radius: 8px; padding: 8px; font-size: 12px;
+    }
+    .delta-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px;
+    }
+    .delta-box {
+      background: #0a101b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 4px; text-align: center;
+    }
+    .delta-lbl { font-size: 10px; color: var(--muted); }
+    .delta-val { font-size: 13px; font-weight: 800; font-family: ui-monospace, monospace; margin-top: 2px; }
+
+    .toast {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: #16233a; border: 1px solid var(--zcol); color: #e0f2fe;
+      padding: 9px 15px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.45); z-index: 99;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s;
+    }
+    .toast.show { opacity: 1; }
+    .note-box {
+      font-size: 11.5px; line-height: 1.45; color: #cbd5e1;
+      background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.28);
+      border-radius: 10px; padding: 9px 11px; margin-bottom: 10px;
+    }
+    .geo-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- 3D VIEWPORT -->
+  <div class="stage-wrap">
+    <canvas id="cubeCanvas"></canvas>
+
+    <div class="hud-top">
+      <div class="brand-pill">
+        <span id="liveDot" class="dot-live"></span>
+        <span>3D Yüz Mimarisi</span>
+        <span id="cloudTag" style="font-size:10px;color:#8aa0c4;font-weight:600;">Yerel</span>
+      </div>
+
+      <div class="pill-row">
+        <button class="chip amber" data-grid="2">2×2×2</button>
+        <button class="chip amber active" data-grid="3">3×3×3</button>
+        <button class="chip amber" data-grid="4">4×4×4</button>
+        <button class="chip active" id="btnAllCubes">Tüm Küpler</button>
+        <button class="chip active" id="btnSlice">Z Dilimi</button>
+        <button class="chip active" id="btnProj">İzdüşüm</button>
+        <button class="chip" id="btnTogglePanel">Panel</button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="pill-row">
+        <button class="chip" data-cam="iso">İzometrik</button>
+        <button class="chip" data-cam="front">Önden (X-Y)</button>
+        <button class="chip" data-cam="side">Yandan (Y-Z)</button>
+        <button class="chip" data-cam="top">Üstten (X-Z)</button>
+      </div>
+      <div class="hud-badge">
+        Aktif: <strong id="hudCoords">X:0.00 Y:0.00 Z:0.00</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTROL PANEL -->
+  <div class="panel" id="sidePanel">
+    <div class="summary-strip">
+      <div>
+        <div class="summary-title" id="archetypeTitle">Dengeli Merkez</div>
+        <div class="summary-sub" id="archetypeDesc">Testi çöz veya koordinatları kaydırarak yerini bul.</div>
+      </div>
+      <div class="voxel-tag" id="voxelTag">Küp (2, 2, 2)</div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="quiz">🧪 Test (10 Soru)</button>
+      <button class="tab-btn" data-tab="manual">🎛️ Manuel & Küp</button>
+      <button class="tab-btn" data-tab="pins">📌 Kişiler (<span id="pinCount">0</span>)</button>
+    </div>
+
+    <div class="tab-body">
+      <!-- TAB 1: QUIZ -->
+      <div id="tab-quiz">
+        <div class="note-box">
+          Her eksen birbirinden <b>tamamen bağımsızdır</b>. Cevapları işaretledikçe 3D küpteki aktif küçük küp canlı olarak güncellenir.
+        </div>
+
+        <div class="section-card">
+          <div class="section-head">
+            <span><span class="axis-dot" style="background:var(--ycol)"></span>1. Katman: Kemik (Y Ekseni)</span>
+            <span id="quizYVal" style="color:var(--ycol)">0.00</span>
+          </div>
+          <div id="quizY"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-head">
+            <span><span class="axis-dot" style="background:var(--xcol)"></span>2. Katman: Et Dağılımı (X Ekseni)</span>
+            <span id="quizXVal" style="color:var(--xcol)">0.00</span>
+          </div>
+          <div id="quizX"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-head">
+            <span><span class="axis-dot" style="background:var(--zcol)"></span>3. Katman: Uzuv Yoğunluğu (Z Ekseni)</span>
+            <span id="quizZVal" style="color:var(--zcol)">0.00</span>
+          </div>
+          <div id="quizZ"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-head"><span>Uç Geometrisi (İsteğe Bağlı Not)</span></div>
+          <div class="geo-row">
+            <button class="chip active" data-geo="küt">Küt / Kavisli</button>
+            <button class="chip" data-geo="dengeli">Dengeli</button>
+            <button class="chip" data-geo="sivri">Sivri / Keskin</button>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-head"><span>Sonucu Küpe Kaydet</span></div>
+          <div class="row" style="margin-bottom:8px;">
+            <input id="quizName" class="input" type="text" placeholder="Kişi adı (örn. Ben, Ayşe...)" maxlength="32" />
+            <input id="quizColor" class="color-pick" type="color" value="#f472b6" />
+          </div>
+          <div class="row">
+            <button class="btn btn-primary" style="flex:1" id="btnSaveQuiz">☁️ Kaydet & Küpe Ekle</button>
+            <button class="btn btn-ghost" id="btnResetQuiz">Sıfırla</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: MANUAL & VOXEL -->
+      <div id="tab-manual" style="display:none;">
+        <div class="section-card">
+          <div class="section-head"><span>Doğrudan Koordinat & Küp Seçimi</span></div>
+
+          <div class="slider-block">
+            <div class="slider-top">
+              <span style="color:var(--ycol)">Y — Kemik (Olgun ↔ Neotenik)</span>
+              <span id="manYVal">0.00</span>
+            </div>
+            <input type="range" id="slY" min="-1" max="1" step="0.05" value="0" style="accent-color:var(--ycol)" />
+            <div class="voxel-picks" id="vpY"></div>
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-top">
+              <span style="color:var(--xcol)">X — Et (Etli ↔ İnce)</span>
+              <span id="manXVal">0.00</span>
+            </div>
+            <input type="range" id="slX" min="-1" max="1" step="0.05" value="0" style="accent-color:var(--xcol)" />
+            <div class="voxel-picks" id="vpX"></div>
+          </div>
+
+          <div class="slider-block" style="margin-bottom:0;">
+            <div class="slider-top">
+              <span style="color:var(--zcol)">Z — Yoğunluk (Hafif ↔ Yoğun)</span>
+              <span id="manZVal">0.00</span>
+            </div>
+            <input type="range" id="slZ" min="-1" max="1" step="0.05" value="0" style="accent-color:var(--zcol)" />
+            <div class="voxel-picks" id="vpZ"></div>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-head"><span>Bu Koordinatı Kaydet</span></div>
+          <div class="row" style="margin-bottom:8px;">
+            <input id="manName" class="input" type="text" placeholder="Kişi adı..." maxlength="32" />
+            <input id="manColor" class="color-pick" type="color" value="#38bdf8" />
+          </div>
+          <button class="btn btn-primary" style="width:100%" id="btnSaveMan">☁️ Kaydet & Küpe Ekle</button>
+        </div>
+      </div>
+
+      <!-- TAB 3: SAVED PINS & COMPARE -->
+      <div id="tab-pins" style="display:none;">
+        <div class="section-card">
+          <div class="section-head">
+            <span id="syncStatusText">Kaydedilen Kişiler</span>
+            <button class="btn btn-ghost" style="padding:4px 9px;font-size:11px;" id="btnRefresh">🔄 Yenile</button>
+          </div>
+          <div id="pinList"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-head"><span>İki Kişiyi Karşılaştır</span></div>
+          <div class="row" style="margin-bottom:8px;">
+            <select id="cmpA" class="select"></select>
+            <span style="color:var(--muted);font-weight:700;">↔</span>
+            <select id="cmpB" class="select"></select>
+          </div>
+          <div id="cmpResult" class="delta-grid" style="display:none;">
+            <div class="delta-box"><div class="delta-lbl">ΔX (Et)</div><div class="delta-val" id="dX" style="color:var(--xcol)">0</div></div>
+            <div class="delta-box"><div class="delta-lbl">ΔY (Kemik)</div><div class="delta-val" id="dY" style="color:var(--ycol)">0</div></div>
+            <div class="delta-box"><div class="delta-lbl">ΔZ (Yoğ.)</div><div class="delta-val" id="dZ" style="color:var(--zcol)">0</div></div>
+            <div class="delta-box"><div class="delta-lbl">3D Mesafe</div><div class="delta-val" id="dDist" style="color:var(--accent)">0</div></div>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-head"><span>Yedekleme (JSON)</span></div>
+          <div class="row">
+            <button class="btn btn-ghost" style="flex:1" id="btnExport">⬇️ JSON İndir</button>
+            <button class="btn btn-ghost" style="flex:1" id="btnImport">⬆️ JSON Yükle</button>
+            <input type="file" id="fileImport" accept=".json" style="display:none;" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const STORAGE_KEY = "yuz_mimarisi_pins_v4";
+  const API_URL = (window.API_URL || "").trim();
+
+  // ---- QUIZ DEFINITIONS ----
+  const QUESTIONS = {
+    y: [
+      { id: "y1", text: "1. Yüzün genel boy-en oranı", left: "Uzun / Dikey (-2)", right: "Kısa / Kompakt (+2)" },
+      { id: "y2", text: "2. Yan profilde alın & çene", left: "Düz alın, çıkık çene (-2)", right: "Yuvarlak alın, geride çene (+2)" },
+      { id: "y3", text: "3. Çene köşesi ve kemik hatları", left: "Köşeli / Çıkık (-2)", right: "Yuvarlak / Köşesiz (+2)" },
+      { id: "y4", text: "4. Yüz unsurlarının yerleşimi", left: "Aralıklı / Yayvan (-2)", right: "Merkeze yakın / Toplu (+2)" }
+    ],
+    x: [
+      { id: "x1", text: "5. Yanak dokusu ve dolgunluk", left: "Etli / Dolgun (-2)", right: "İnce / Kuru (+2)" },
+      { id: "x2", text: "6. Çene ve elmacık üstündeki örtü", left: "Yumuşak örtülü (-2)", right: "Kemiğe yapışık / Gergin (+2)" },
+      { id: "x3", text: "7. Doğal ışıkta yüz gölgeleri", left: "Yumuşak geçişli (-2)", right: "Keskin hatlı (+2)" }
+    ],
+    z: [
+      { id: "z1", text: "8. Göz iriliği ve göz çukuru derinliği", left: "Küçük / Sığ (-2)", right: "İri / Derin (+2)" },
+      { id: "z2", text: "9. Kaş & kirpik çerçeve kalınlığı", left: "İnce / Seyrek (-2)", right: "Kalın / Gür (+2)" },
+      { id: "z3", text: "10. Burun ve dudak 3D hacmi", left: "Narin / İnce (-2)", right: "Belirgin / Dolgun (+2)" }
+    ]
+  };
+
+  // ---- STATE ----
+  const state = {
+    x: 0, y: 0, z: 0,
+    geo: "küt",
+    gridN: 3,
+    showAllCubes: true,
+    showSlice: true,
+    showProj: true,
+    yaw: -0.62,
+    pitch: 0.42,
+    zoom: 1.0,
+    answers: {},
+    pins: [],
+    selectedPinId: null,
+    cmpA: "",
+    cmpB: ""
+  };
+
+  // Init answers to 0
+  [...QUESTIONS.y, ...QUESTIONS.x, ...QUESTIONS.z].forEach(q => state.answers[q.id] = 0);
+
+  // ---- HELPERS ----
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const fmt = v => (v >= 0 ? "+" : "") + v.toFixed(2);
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  function coordToVoxel(v, N) {
+    const idx = Math.floor(((clamp(v, -1, 0.9999) + 1) / 2) * N);
+    return clamp(idx, 0, N - 1) + 1; // 1..N
+  }
+  function voxelToCenter(idx1, N) {
+    return -1 + ((idx1 - 0.5) * 2) / N;
+  }
+
+  function describeCoords(x, y, z, geo) {
+    let quad = "Dengeli Merkez";
+    if (Math.abs(x) >= 0.12 || Math.abs(y) >= 0.12) {
+      if (x <= 0 && y >= 0) quad = "Sevimli";
+      else if (x > 0 && y >= 0) quad = "Mistik";
+      else if (x <= 0 && y < 0) quad = "Taze";
+      else quad = "Asil";
+    }
+    let layer = "Orta Yoğunluk";
+    if (z <= -0.25) layer = "Hafif / Pastel Kat";
+    else if (z >= 0.25) layer = "Yoğun / Baskın Kat";
+
+    const geoMap = { küt: "Küt-Kavisli (Sıcak)", dengeli: "Dengeli Uç", sivri: "Sivri-Keskin (Serin)" };
+    let hint = "";
+    if (quad === "Sevimli") hint = z >= 0.25 ? "Canlı, iri gözlü oyuncak bebek / çarpıcı sevimlilik." : "Duru, pamuksu, sade bebeksi tatlılık.";
+    else if (quad === "Mistik") hint = z >= 0.25 ? "Hipnotik, egzotik ve güçlü bakışlı elf havası." : "Şeffaf, perimsi ve sisli narinlik.";
+    else if (quad === "Taze") hint = z >= 0.25 ? (geo === "küt" ? "Tok, güven veren, bereketli sıcaklık (Miso)." : "Girişli çıkışlı, dolgun ve çarpıcı yoğunluk (Nar Ekşisi).") : "Aydınlık, doğal ve yumuşak olgunluk.";
+    else if (quad === "Asil") hint = z >= 0.25 ? "Heykelsi, dramatik ve baskın karizma (Sos/Sumak)." : "Minimalist, porselen gibi serin zarafet (Tuz/Sirke).";
+    else hint = "Eksenlerin merkezinde esnek ve dengeli mimari.";
+
+    return { title: `${quad} — ${layer}`, desc: `${geoMap[geo] || ""} • ${hint}` };
+  }
+
+  // ---- STORAGE & CLOUD SYNC ----
+  function loadLocalPins() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) state.pins = JSON.parse(raw);
+    } catch (_) {}
+  }
+  function saveLocalPins() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.pins)); } catch (_) {}
+  }
+
+  async function syncFromCloud(silent = false) {
+    if (!API_URL) {
+      loadLocalPins();
+      renderPinList();
+      return;
+    }
+    try {
+      const res = await fetch(API_URL + "?t=" + Date.now());
+      const data = await res.json();
+      if (Array.isArray(data.pins)) {
+        state.pins = data.pins.map(p => ({
+          id: String(p.id),
+          name: String(p.name || "İsimsiz"),
+          x: Number(p.x) || 0,
+          y: Number(p.y) || 0,
+          z: Number(p.z) || 0,
+          geo: p.geo || "küt",
+          color: p.color || "#38bdf8"
+        }));
+        saveLocalPins();
+        renderPinList();
+        if (!silent) showToast(`☁️ Buluttan ${state.pins.length} kişi güncellendi`);
+      }
+    } catch (err) {
+      loadLocalPins();
+      renderPinList();
+      if (!silent) showToast("⚠️ Bulut bağlantısı kurulamadı, yerel kayıtlar açıldı");
+    }
+  }
+
+  async function addPin(name, color) {
+    const cleanName = (name || "").trim();
+    if (!cleanName) { showToast("Önce bir isim yaz!"); return; }
+    const pin = {
+      id: "p_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      name: cleanName,
+      x: Number(state.x.toFixed(2)),
+      y: Number(state.y.toFixed(2)),
+      z: Number(state.z.toFixed(2)),
+      geo: state.geo,
+      color: color || "#38bdf8"
+    };
+
+    state.pins.push(pin);
+    state.selectedPinId = pin.id;
+    saveLocalPins();
+    renderPinList();
+
+    if (API_URL) {
+      try {
+        showToast("☁️ Ortak tabloya kaydediliyor...");
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "add", pin })
+        });
+        const out = await res.json();
+        if (out.ok) showToast(`✅ "${pin.name}" ortak küpe eklendi!`);
+        else showToast("⚠️ Yerel kaydedildi ama bulut hata verdi");
+      } catch (e) {
+        showToast("⚠️ Buluta gönderilemedi, cihazına kaydedildi");
+      }
+    } else {
+      showToast(`💾 "${pin.name}" cihazına kaydedildi`);
+    }
+  }
+
+  async function deletePin(id) {
+    const target = state.pins.find(p => p.id === id);
+    if (!target) return;
+    if (!confirm(`"${target.name}" kaydını silmek istiyor musun?`)) return;
+
+    state.pins = state.pins.filter(p => p.id !== id);
+    if (state.selectedPinId === id) state.selectedPinId = null;
+    if (state.cmpA === id) state.cmpA = "";
+    if (state.cmpB === id) state.cmpB = "";
+    saveLocalPins();
+    renderPinList();
+
+    if (API_URL) {
+      try {
+        await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "delete", id })
+        });
+        showToast(`🗑️ "${target.name}" buluttan silindi`);
+      } catch (_) {
+        showToast("⚠️ Cihazdan silindi ama bulut silinemedi");
+      }
+    } else {
+      showToast(`🗑️ "${target.name}" silindi`);
+    }
+  }
+
+  // ---- UI RENDERERS ----
+  function buildQuiz() {
+    const buildGroup = (containerId, list, cls) => {
+      const box = document.getElementById(containerId);
+      box.innerHTML = "";
+      list.forEach(q => {
+        const div = document.createElement("div");
+        div.className = "q-item";
+        div.innerHTML = `
+          <div class="q-text">${q.text}</div>
+          <div class="q-poles"><span>${q.left}</span><span>${q.right}</span></div>
+          <div class="q-scale">
+            ${[-2,-1,0,1,2].map(v => `
+              <button class="q-opt ${state.answers[q.id]===v ? 'active '+cls : ''}" data-qid="${q.id}" data-val="${v}">
+                ${v>0 ? '+'+v : v}
+              </button>
+            `).join("")}
+          </div>
+        `;
+        box.appendChild(div);
+      });
+    };
+    buildGroup("quizY", QUESTIONS.y, "y-mode");
+    buildGroup("quizX", QUESTIONS.x, "x-mode");
+    buildGroup("quizZ", QUESTIONS.z, "z-mode");
+
+    document.querySelectorAll(".q-opt").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const qid = btn.dataset.qid;
+        const val = Number(btn.dataset.val);
+        state.answers[qid] = val;
+        // update button styles in group
+        btn.parentElement.querySelectorAll(".q-opt").forEach(b => b.classList.remove("active","x-mode","y-mode","z-mode"));
+        const cls = qid.startsWith("y") ? "y-mode" : qid.startsWith("x") ? "x-mode" : "z-mode";
+        btn.classList.add("active", cls);
+        recalcFromQuiz();
+      });
+    });
+  }
+
+  function recalcFromQuiz() {
+    const avg = list => list.reduce((s, q) => s + (state.answers[q.id] || 0), 0) / (list.length * 2);
+    state.y = clamp(avg(QUESTIONS.y), -1, 1);
+    state.x = clamp(avg(QUESTIONS.x), -1, 1);
+    state.z = clamp(avg(QUESTIONS.z), -1, 1);
+    state.selectedPinId = null;
+    updateAllUI();
+  }
+
+  function renderVoxelPickers() {
+    const N = state.gridN;
+    const ix = coordToVoxel(state.x, N);
+    const iy = coordToVoxel(state.y, N);
+    const iz = coordToVoxel(state.z, N);
+
+    const fill = (elId, axis, activeIdx) => {
+      const box = document.getElementById(elId);
+      box.innerHTML = "";
+      for (let i = 1; i <= N; i++) {
+        const b = document.createElement("button");
+        b.className = "vp-btn" + (i === activeIdx ? " active" : "");
+        b.textContent = `${axis.toUpperCase()}${i}`;
+        b.onclick = () => {
+          state[axis] = Number(voxelToCenter(i, N).toFixed(2));
+          state.selectedPinId = null;
+          updateAllUI();
+        };
+        box.appendChild(b);
+      }
+    };
+    fill("vpY", "y", iy);
+    fill("vpX", "x", ix);
+    fill("vpZ", "z", iz);
+  }
+
+  function updateAllUI() {
+    const N = state.gridN;
+    const ix = coordToVoxel(state.x, N);
+    const iy = coordToVoxel(state.y, N);
+    const iz = coordToVoxel(state.z, N);
+
+    document.getElementById("hudCoords").textContent = `X:${fmt(state.x)} Y:${fmt(state.y)} Z:${fmt(state.z)}`;
+    document.getElementById("voxelTag").textContent = `Küp (${ix}, ${iy}, ${iz}) / ${N}³`;
+
+    const info = describeCoords(state.x, state.y, state.z, state.geo);
+    document.getElementById("archetypeTitle").textContent = info.title;
+    document.getElementById("archetypeDesc").textContent = info.desc;
+
+    document.getElementById("quizXVal").textContent = fmt(state.x);
+    document.getElementById("quizYVal").textContent = fmt(state.y);
+    document.getElementById("quizZVal").textContent = fmt(state.z);
+    document.getElementById("manXVal").textContent = fmt(state.x);
+    document.getElementById("manYVal").textContent = fmt(state.y);
+    document.getElementById("manZVal").textContent = fmt(state.z);
+
+    document.getElementById("slX").value = state.x;
+    document.getElementById("slY").value = state.y;
+    document.getElementById("slZ").value = state.z;
+
+    renderVoxelPickers();
+  }
+
+  function renderPinList() {
+    document.getElementById("pinCount").textContent = state.pins.length;
+    const list = document.getElementById("pinList");
+    if (!state.pins.length) {
+      list.innerHTML = `<div style="font-size:12px;color:var(--muted);text-align:center;padding:14px 4px;">Henüz kayıt yok. 🧪 Test sekmesinden ilk kişiyi ekleyebilirsin!</div>`;
+    } else {
+      list.innerHTML = "";
+      state.pins.forEach(p => {
+        const div = document.createElement("div");
+        div.className = "pin-item" + (state.selectedPinId === p.id ? " selected" : "");
+        const N = state.gridN;
+        const vStr = `(${coordToVoxel(p.x,N)},${coordToVoxel(p.y,N)},${coordToVoxel(p.z,N)})`;
+        div.innerHTML = `
+          <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+            <span class="pin-dot" style="background:${p.color};box-shadow:0 0 8px ${p.color}"></span>
+            <div style="min-width:0;">
+              <div class="pin-name">${escapeHtml(p.name)}</div>
+              <div class="pin-meta">X:${fmt(p.x)} Y:${fmt(p.y)} Z:${fmt(p.z)} • Küp ${vStr}</div>
+            </div>
+          </div>
+          <button class="btn btn-danger" data-del="${p.id}">Sil</button>
+        `;
+        div.addEventListener("click", e => {
+          if (e.target.dataset.del) { e.stopPropagation(); deletePin(p.id); return; }
+          state.x = p.x; state.y = p.y; state.z = p.z; state.geo = p.geo || "küt";
+          state.selectedPinId = p.id;
+          syncGeoChips();
+          updateAllUI();
+          renderPinList();
+        });
+        list.appendChild(div);
+      });
+    }
+    renderCompareSelects();
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+  }
+
+  function renderCompareSelects() {
+    const selA = document.getElementById("cmpA");
+    const selB = document.getElementById("cmpB");
+    const opts = `<option value="">-- Kişi Seç --</option>` + state.pins.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
+    selA.innerHTML = opts;
+    selB.innerHTML = opts;
+    if (state.pins.some(p => p.id === state.cmpA)) selA.value = state.cmpA;
+    if (state.pins.some(p => p.id === state.cmpB)) selB.value = state.cmpB;
+    updateCompareBox();
+  }
+
+  function updateCompareBox() {
+    const a = state.pins.find(p => p.id === state.cmpA);
+    const b = state.pins.find(p => p.id === state.cmpB);
+    const box = document.getElementById("cmpResult");
+    if (!a || !b || a.id === b.id) { box.style.display = "none"; return; }
+    box.style.display = "grid";
+    const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y), dz = Math.abs(a.z - b.z);
+    const dist = Math.hypot(dx, dy, dz);
+    document.getElementById("dX").textContent = dx.toFixed(2);
+    document.getElementById("dY").textContent = dy.toFixed(2);
+    document.getElementById("dZ").textContent = dz.toFixed(2);
+    document.getElementById("dDist").textContent = dist.toFixed(2);
+  }
+
+  function syncGeoChips() {
+    document.querySelectorAll("[data-geo]").forEach(b => b.classList.toggle("active", b.dataset.geo === state.geo));
+  }
+
+  // ---- 3D CANVAS ENGINE (PURE HTML5, ZERO EXTERNAL LIBS) ----
+  const canvas = document.getElementById("cubeCanvas");
+  const ctx = canvas.getContext("2d");
+  let screenPins = [];
+
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resizeCanvas);
+
+  function project(x, y, z, w, h) {
+    // Rotate around Y (yaw), then around X (pitch)
+    const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+    const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+    const rx = x * cy - z * sy;
+    const rz0 = x * sy + z * cy;
+    const ry = y * cp - rz0 * sp;
+    const rz = y * sp + rz0 * cp;
+
+    const camDist = 4.6;
+    const persp = camDist / (camDist - rz);
+    const scale = Math.min(w, h) * 0.255 * state.zoom;
+    return {
+      sx: w * 0.5 + rx * scale * persp,
+      sy: h * 0.52 - ry * scale * persp,
+      depth: rz,
+      persp
+    };
+  }
+
+  function drawLine3D(a, b, w, h, color, width = 1, dash = null) {
+    const p1 = project(a[0], a[1], a[2], w, h);
+    const p2 = project(b[0], b[1], b[2], w, h);
+    ctx.save();
+    ctx.beginPath();
+    if (dash) ctx.setLineDash(dash);
+    ctx.moveTo(p1.sx, p1.sy);
+    ctx.lineTo(p2.sx, p2.sy);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBox3D(x0, x1, y0, y1, z0, z1, w, h, stroke, fill = null, lineW = 1.2) {
+    const pts = [
+      [x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],
+      [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]
+    ].map(p => project(p[0], p[1], p[2], w, h));
+
+    if (fill) {
+      const faces = [[0,1,2,3],[4,5,6,7],[0,1,5,4],[2,3,7,6],[1,2,6,5],[0,3,7,4]];
+      ctx.save();
+      ctx.fillStyle = fill;
+      faces.forEach(f => {
+        ctx.beginPath();
+        ctx.moveTo(pts[f[0]].sx, pts[f[0]].sy);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pts[f[i]].sx, pts[f[i]].sy);
+        ctx.closePath();
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+    ctx.save();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineW;
+    ctx.beginPath();
+    edges.forEach(([i,j]) => {
+      ctx.moveTo(pts[i].sx, pts[i].sy);
+      ctx.lineTo(pts[j].sx, pts[j].sy);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawLabel3D(pos, text, w, h, color, bg = "rgba(9,14,24,0.8)", sub = null) {
+    const p = project(pos[0], pos[1], pos[2], w, h);
+    ctx.save();
+    ctx.font = "700 10.5px -apple-system, BlinkMacSystemFont, sans-serif";
+    const tw = ctx.measureText(text).width;
+    let sw = 0;
+    if (sub) {
+      ctx.font = "500 9px -apple-system, BlinkMacSystemFont, sans-serif";
+      sw = ctx.measureText(sub).width;
+    }
+    const bw = Math.max(tw, sw) + 12;
+    const bh = sub ? 27 : 18;
+    const bx = p.sx - bw / 2;
+    const by = p.sy - bh / 2;
+
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "700 10.5px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(text, p.sx, sub ? by + 9 : p.sy + 0.5);
+    if (sub) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 9px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText(sub, p.sx, by + 20);
+    }
+    ctx.restore();
+  }
+
+  function render3D() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const N = state.gridN;
+    const step = 2 / N;
+
+    // 1. Outer Cube & Full Voxel Lattice
+    drawBox3D(-1, 1, -1, 1, -1, 1, w, h, "rgba(100,130,180,0.38)", null, 1.3);
+
+    if (state.showAllCubes) {
+      for (let i = 1; i < N; i++) {
+        const t = -1 + i * step;
+        for (let j = 0; j <= N; j++) {
+          const u = -1 + j * step;
+          const col = "rgba(90,120,170,0.14)";
+          drawLine3D([t, -1, u], [t, 1, u], w, h, col, 0.8);
+          drawLine3D([-1, t, u], [1, t, u], w, h, col, 0.8);
+          drawLine3D([u, t, -1], [u, t, 1], w, h, col, 0.8);
+        }
+      }
+    }
+
+    // 2. Active Z Slice (2D Political Compass Plane)
+    if (state.showSlice) {
+      const z = state.z;
+      const c1 = project(-1,-1,z,w,h), c2 = project(1,-1,z,w,h), c3 = project(1,1,z,w,h), c4 = project(-1,1,z,w,h);
+      ctx.save();
+      ctx.fillStyle = "rgba(56, 189, 248, 0.06)";
+      ctx.beginPath();
+      ctx.moveTo(c1.sx,c1.sy); ctx.lineTo(c2.sx,c2.sy); ctx.lineTo(c3.sx,c3.sy); ctx.lineTo(c4.sx,c4.sy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      for (let i = 0; i <= N; i++) {
+        const t = -1 + i * step;
+        const c = (i === 0 || i === N) ? "rgba(56,189,248,0.45)" : "rgba(56,189,248,0.22)";
+        drawLine3D([t, -1, z], [t, 1, z], w, h, c, 1);
+        drawLine3D([-1, t, z], [1, t, z], w, h, c, 1);
+      }
+    }
+
+    // 3. Highlighted Active Voxel Cell
+    const ix = coordToVoxel(state.x, N) - 1;
+    const iy = coordToVoxel(state.y, N) - 1;
+    const iz = coordToVoxel(state.z, N) - 1;
+    drawBox3D(
+      -1 + ix * step, -1 + (ix + 1) * step,
+      -1 + iy * step, -1 + (iy + 1) * step,
+      -1 + iz * step, -1 + (iz + 1) * step,
+      w, h, "rgba(245, 158, 11, 0.92)", "rgba(245, 158, 11, 0.14)", 1.7
+    );
+
+    // 4. Main Orthogonal Axes
+    drawLine3D([-1.18, 0, 0], [1.18, 0, 0], w, h, "rgba(244,63,94,0.85)", 2);
+    drawLine3D([0, -1.18, 0], [0, 1.18, 0], w, h, "rgba(16,185,129,0.85)", 2);
+    drawLine3D([0, 0, -1.18], [0, 0, 1.18], w, h, "rgba(56,189,248,0.85)", 2);
+
+    // 5. Orthogonal Projection Box for Active Point
+    if (state.showProj) {
+      const { x, y, z } = state;
+      drawLine3D([x, y, z], [x, y, 0], w, h, "rgba(56,189,248,0.7)", 1.3, [4, 4]);
+      drawLine3D([x, y, 0], [x, 0, 0], w, h, "rgba(16,185,129,0.55)", 1.1, [3, 4]);
+      drawLine3D([x, y, 0], [0, y, 0], w, h, "rgba(244,63,94,0.55)", 1.1, [3, 4]);
+      drawLine3D([x, y, z], [0, 0, z], w, h, "rgba(245,158,11,0.45)", 1.1, [3, 4]);
+    }
+
+    // 6. Compare beam
+    const pA = state.pins.find(p => p.id === state.cmpA);
+    const pB = state.pins.find(p => p.id === state.cmpB);
+    if (pA && pB && pA.id !== pB.id) {
+      drawLine3D([pA.x, pA.y, pA.z], [pB.x, pB.y, pB.z], w, h, "#f59e0b", 2.4, [6, 4]);
+    }
+
+    // 7. Quadrant Labels (at z=0 corners)
+    drawLabel3D([-0.92, 0.92, 0], "SEVİMLİ", w, h, "#f9a8d4", "rgba(15,23,42,0.72)", "Neotenik + Etli");
+    drawLabel3D([0.92, 0.92, 0], "MİSTİK", w, h, "#c4b5fd", "rgba(15,23,42,0.72)", "Neotenik + İnce");
+    drawLabel3D([-0.92, -0.92, 0], "TAZE", w, h, "#fcd34d", "rgba(15,23,42,0.72)", "Olgun + Etli");
+    drawLabel3D([0.92, -0.92, 0], "ASİL", w, h, "#93c5fd", "rgba(15,23,42,0.72)", "Olgun + İnce");
+
+    // 8. Axis Tip Labels
+    drawLabel3D([-1.25, 0, 0], "X- Etli", w, h, "#fda4af");
+    drawLabel3D([1.25, 0, 0], "X+ İnce", w, h, "#fda4af");
+    drawLabel3D([0, 1.25, 0], "Y+ Neotenik", w, h, "#6ee7b7");
+    drawLabel3D([0, -1.25, 0], "Y- Olgun", w, h, "#6ee7b7");
+    drawLabel3D([0, 0, -1.25], "Z- Hafif", w, h, "#7dd3fc");
+    drawLabel3D([0, 0, 1.25], "Z+ Yoğun", w, h, "#7dd3fc");
+
+    // 9. Draw Saved Pins (depth sorted)
+    const drawables = state.pins.map(p => ({ ...p, proj: project(p.x, p.y, p.z, w, h) }))
+      .sort((a, b) => a.proj.depth - b.proj.depth);
+
+    screenPins = [];
+    drawables.forEach(p => {
+      const r = (p.id === state.selectedPinId ? 7.5 : 5.5) * p.proj.persp;
+      screenPins.push({ id: p.id, sx: p.proj.sx, sy: p.proj.sy, r: r + 10 });
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.proj.sx, p.proj.sy, r + 4, 0, Math.PI * 2);
+      ctx.fillStyle = p.color + "33";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(p.proj.sx, p.proj.sy, r, 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.fill();
+      ctx.lineWidth = p.id === state.selectedPinId ? 2.2 : 1.2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      ctx.font = "700 10.5px -apple-system, BlinkMacSystemFont, sans-serif";
+      const tw = ctx.measureText(p.name).width + 10;
+      ctx.fillStyle = "rgba(7,11,18,0.86)";
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(p.proj.sx - tw / 2, p.proj.sy - r - 22, tw, 17, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#f8fafc";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(p.name, p.proj.sx, p.proj.sy - r - 13.5);
+      ctx.restore();
+    });
+
+    // 10. Active Cursor Point
+    const act = project(state.x, state.y, state.z, w, h);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(act.sx, act.sy, 11 * act.persp, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(245,158,11,0.85)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(act.sx, act.sy, 5 * act.persp, 0, Math.PI * 2);
+    ctx.fillStyle = "#fef08a";
+    ctx.fill();
+    ctx.restore();
+
+    requestAnimationFrame(render3D);
+  }
+
+  // ---- POINTER & TOUCH CONTROLS ----
+  let pointers = new Map();
+  let lastDist = 0;
+  let moved = false;
+
+  canvas.addEventListener("pointerdown", e => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved = false;
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      lastDist = Math.hypot(a.x - b.x, a.y - b.y);
+    }
+  });
+
+  canvas.addEventListener("pointermove", e => {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    const dx = e.clientX - prev.x;
+    const dy = e.clientY - prev.y;
+    if (Math.hypot(dx, dy) > 3) moved = true;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size === 1) {
+      state.yaw += dx * 0.0085;
+      state.pitch = clamp(state.pitch + dy * 0.0085, -1.45, 1.45);
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (lastDist > 0) state.zoom = clamp(state.zoom * (d / lastDist), 0.55, 2.2);
+      lastDist = d;
+    }
+  });
+
+  canvas.addEventListener("pointerup", e => {
+    if (!moved && pointers.size === 1) {
+      const rect = canvas.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      for (let i = screenPins.length - 1; i >= 0; i--) {
+        const sp = screenPins[i];
+        if (Math.hypot(cx - sp.sx, cy - sp.sy) <= sp.r) {
+          const p = state.pins.find(item => item.id === sp.id);
+          if (p) {
+            state.x = p.x; state.y = p.y; state.z = p.z; state.geo = p.geo || "küt";
+            state.selectedPinId = p.id;
+            syncGeoChips();
+            updateAllUI();
+            renderPinList();
+            showToast(`📍 ${p.name} seçildi`);
+          }
+          break;
+        }
+      }
+    }
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) lastDist = 0;
+  });
+  canvas.addEventListener("pointercancel", e => { pointers.delete(e.pointerId); lastDist = 0; });
+
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    state.zoom = clamp(state.zoom * (e.deltaY > 0 ? 0.92 : 1.08), 0.55, 2.2);
+  }, { passive: false });
+
+  // ---- EVENTS ----
+  document.querySelectorAll("[data-grid]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.gridN = Number(btn.dataset.grid);
+      document.querySelectorAll("[data-grid]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      updateAllUI();
+      renderPinList();
+    });
+  });
+
+  document.getElementById("btnAllCubes").onclick = function () {
+    state.showAllCubes = !state.showAllCubes;
+    this.classList.toggle("active", state.showAllCubes);
+  };
+  document.getElementById("btnSlice").onclick = function () {
+    state.showSlice = !state.showSlice;
+    this.classList.toggle("active", state.showSlice);
+  };
+  document.getElementById("btnProj").onclick = function () {
+    state.showProj = !state.showProj;
+    this.classList.toggle("active", state.showProj);
+  };
+  document.getElementById("btnTogglePanel").onclick = function () {
+    const p = document.getElementById("sidePanel");
+    p.classList.toggle("collapsed");
+    setTimeout(resizeCanvas, 50);
+  };
+
+  document.querySelectorAll("[data-cam]").forEach(btn => {
+    btn.onclick = () => {
+      const m = btn.dataset.cam;
+      if (m === "iso") { state.yaw = -0.62; state.pitch = 0.42; state.zoom = 1; }
+      if (m === "front") { state.yaw = 0; state.pitch = 0; state.zoom = 1; }
+      if (m === "side") { state.yaw = -Math.PI / 2; state.pitch = 0; state.zoom = 1; }
+      if (m === "top") { state.yaw = 0; state.pitch = Math.PI / 2 - 0.01; state.zoom = 1; }
+    };
+  });
+
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      ["quiz", "manual", "pins"].forEach(t => {
+        document.getElementById("tab-" + t).style.display = (t === btn.dataset.tab) ? "block" : "none";
+      });
+    };
+  });
+
+  document.querySelectorAll("[data-geo]").forEach(btn => {
+    btn.onclick = () => {
+      state.geo = btn.dataset.geo;
+      syncGeoChips();
+      updateAllUI();
+    };
+  });
+
+  ["X","Y","Z"].forEach(ax => {
+    document.getElementById("sl" + ax).addEventListener("input", e => {
+      state[ax.toLowerCase()] = Number(e.target.value);
+      state.selectedPinId = null;
+      updateAllUI();
+    });
+  });
+
+  document.getElementById("btnSaveQuiz").onclick = () => {
+    addPin(document.getElementById("quizName").value, document.getElementById("quizColor").value);
+    document.getElementById("quizName").value = "";
+  };
+  document.getElementById("btnSaveMan").onclick = () => {
+    addPin(document.getElementById("manName").value, document.getElementById("manColor").value);
+    document.getElementById("manName").value = "";
+  };
+  document.getElementById("btnResetQuiz").onclick = () => {
+    Object.keys(state.answers).forEach(k => state.answers[k] = 0);
+    buildQuiz();
+    recalcFromQuiz();
+    showToast("Test sıfırlandı");
+  };
+  document.getElementById("btnRefresh").onclick = () => syncFromCloud(false);
+
+  document.getElementById("cmpA").onchange = e => { state.cmpA = e.target.value; updateCompareBox(); };
+  document.getElementById("cmpB").onchange = e => { state.cmpB = e.target.value; updateCompareBox(); };
+
+  document.getElementById("btnExport").onclick = () => {
+    const blob = new Blob([JSON.stringify(state.pins, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "yuz-mimarisi-yedek.json";
+    a.click();
+  };
+  document.getElementById("btnImport").onclick = () => document.getElementById("fileImport").click();
+  document.getElementById("fileImport").onchange = e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const arr = JSON.parse(r.result);
+        if (Array.isArray(arr)) {
+          state.pins = arr;
+          saveLocalPins();
+          renderPinList();
+          showToast(`✅ ${arr.length} kişi yüklendi`);
+        }
+      } catch (_) { showToast("❌ Geçersiz JSON dosyası"); }
+    };
+    r.readAsText(f);
+  };
+
+  // ---- BOOT ----
+  if (API_URL) {
+    document.getElementById("liveDot").classList.add("cloud");
+    document.getElementById("cloudTag").textContent = "Ortak Bulut";
+    document.getElementById("syncStatusText").textContent = "☁️ Ortak Bulut Kayıtları";
+  } else {
+    document.getElementById("syncStatusText").textContent = "💾 Yerel Kayıtlar (Bulut URL Girilmedi)";
+  }
+
+  resizeCanvas();
+  buildQuiz();
+  updateAllUI();
+  syncFromCloud(true);
+  requestAnimationFrame(render3D);
+})();
+</script>
+</body>
+</html>
